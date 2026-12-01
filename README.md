@@ -76,3 +76,20 @@ js/stl.js            export STL binaire
 vendor/three/        three.js r160 (licence MIT)
 tests/               tests Node (node:test)
 ```
+
+---
+
+# ⏱️ Time Box
+
+Application web de **time boxing** dans le sous-dossier [`timebox/`](timebox/) : on découpe sa journée en blocs de temps (« box ») d'une durée fixe, puis on les exécute avec un minuteur.
+
+- **Lancer** : `npm start` puis http://localhost:8080/timebox/ — publiée sur GitHub Pages à `https://<utilisateur>.github.io/<dépôt>/timebox/`.
+- **Planning de la journée** : cliquez sur une plage libre pour créer une box, glissez-la pour la déplacer, tirez son bord bas pour changer sa durée. Les box qui se chevauchent sont affichées côte à côte et signalées ⚠️. Une ligne rouge indique l'heure actuelle.
+- **Minuteur** : démarrer / pause / ＋5 min / terminer / passer. Signal sonore, vibration et notification du navigateur à la fin du temps alloué, rappel quand l'heure d'une box arrive. Le compte à rebours continue en négatif en cas de dépassement.
+- **Catégories** colorées (modifiables dans ⚙️ Réglages), notes / objectif par box, bouton « Créneau libre ».
+- **Bilan** : temps prévu vs. réalisé, taux de box terminées, répartition par catégorie, histogramme des 7 derniers jours.
+- **Outils** (menu ⋯) : copier la veille, décaler les box restantes de 15 min, vider le jour, export / import JSON. La plupart des actions peuvent être annulées.
+- **Raccourcis** : `N` nouvelle box, `Espace` démarrer / pause, `D` terminer, `←` `→` changer de jour, `T` aujourd'hui.
+- Les données restent dans le navigateur (`localStorage`), synchronisées entre onglets. Installable sur l'écran d'accueil (manifeste web).
+
+La logique (horaires, chevauchements, créneaux libres, chronomètre, statistiques, import) est dans `timebox/js/core.js`, testée par `tests/timebox.test.mjs`.

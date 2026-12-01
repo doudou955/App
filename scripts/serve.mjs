@@ -21,4 +21,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('Not found');
   }
-}).listen(port, () => console.log(`Photo2STL : http://localhost:${port}`));
+}).listen(port, () => console.log(`Photo2STL : http://localhost:${port}  ·  Time Box : http://localhost:${port}/timebox/`));

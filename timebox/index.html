@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Time Box</title>
+  <meta name="description" content="Planifiez votre journée en blocs de temps et suivez-les avec un minuteur.">
+  <meta name="theme-color" content="#3b6ff5">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <h1>⏱️ Time Box</h1>
+      <p>Planifiez la journée en blocs, puis tenez-vous-y.</p>
+    </div>
+    <nav class="daynav" aria-label="Choix du jour">
+      <button id="prevDay" class="icon" title="Jour précédent (←)" aria-label="Jour précédent">‹</button>
+      <label class="datepick">
+        <span id="dayLabel">Aujourd'hui</span>
+        <input type="date" id="dayInput" aria-label="Date">
+      </label>
+      <button id="nextDay" class="icon" title="Jour suivant (→)" aria-label="Jour suivant">›</button>
+      <button id="todayBtn" class="ghost" title="Revenir à aujourd'hui (T)">Aujourd'hui</button>
+    </nav>
+    <div class="topactions">
+      <button id="addBtn" class="primary" title="Nouvelle box (N)">＋ Nouvelle box</button>
+      <button id="menuBtn" class="icon" title="Options" aria-label="Options" aria-haspopup="true" aria-expanded="false">⋯</button>
+      <div id="menu" class="menu" role="menu" hidden>
+        <button role="menuitem" data-act="copyPrev">📋 Copier la veille sur ce jour</button>
+        <button role="menuitem" data-act="shift">⏩ Décaler les box restantes de 15 min</button>
+        <button role="menuitem" data-act="clearDay">🗑️ Vider ce jour</button>
+        <hr>
+        <button role="menuitem" data-act="export">⬇️ Exporter (JSON)</button>
+        <button role="menuitem" data-act="import">⬆️ Importer (JSON)</button>
+        <hr>
+        <button role="menuitem" data-act="settings">⚙️ Réglages et catégories</button>
+        <button role="menuitem" data-act="help">❓ Raccourcis et aide</button>
+      </div>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card timeline-card" aria-label="Planning de la journée">
+      <div class="card-head">
+        <h2>Planning</h2>
+        <div class="zoom">
+          <button id="zoomOut" class="icon small" title="Dézoomer" aria-label="Dézoomer">−</button>
+          <button id="zoomIn" class="icon small" title="Zoomer" aria-label="Zoomer">＋</button>
+        </div>
+      </div>
+      <p class="hint">Cliquez sur une plage libre pour créer une box. Glissez une box pour la déplacer, tirez son bord bas pour changer sa durée.</p>
+      <div class="timeline-scroll" id="timelineScroll">
+        <div class="timeline" id="timeline"></div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="card focus" id="focus" aria-live="polite">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 120 120" class="ring" aria-hidden="true">
+            <circle cx="60" cy="60" r="52" class="ring-bg"/>
+            <circle cx="60" cy="60" r="52" class="ring-fg" id="ringFg" stroke-dasharray="326.73" stroke-dashoffset="326.73"/>
+          </svg>
+          <div class="ring-text">
+            <div class="clock" id="clock">--:--</div>
+            <div class="clock-sub" id="clockSub"></div>
+          </div>
+        </div>
+        <div class="focus-info">
+          <div class="focus-kicker" id="focusKicker">Rien de prévu</div>
+          <h3 id="focusTitle">Ajoutez votre première box</h3>
+          <div class="focus-meta" id="focusMeta"></div>
+          <div class="focus-btns">
+            <button id="playBtn" class="primary">▶ Démarrer</button>
+            <button id="plusBtn" title="Ajouter 5 minutes à la box">＋5 min</button>
+            <button id="doneBtn" title="Marquer comme terminée">✓ Terminer</button>
+            <button id="skipBtn" class="ghost" title="Passer cette box">Passer</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Box du jour</h2>
+          <span class="pill" id="countPill">0</span>
+        </div>
+        <ol class="boxlist" id="boxList"></ol>
+        <p class="empty" id="emptyList">Aucune box ce jour-là. Cliquez sur « Nouvelle box » ou directement dans le planning.</p>
+      </section>
+
+      <section class="card">
+        <h2>Bilan</h2>
+        <div class="kpis" id="kpis"></div>
+        <div class="cats" id="catStats"></div>
+        <h3 class="sub">7 derniers jours</h3>
+        <div class="week" id="week"></div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Édition d'une box -->
+  <dialog id="boxDlg">
+    <form method="dialog" id="boxForm">
+      <h2 id="boxDlgTitle">Nouvelle box</h2>
+      <label>Intitulé
+        <input name="title" required maxlength="120" placeholder="Ex. : Rédiger le rapport" autocomplete="off">
+      </label>
+      <div class="row">
+        <label>Début
+          <input name="start" type="time" step="300" required>
+        </label>
+        <label>Durée (min)
+          <input name="duration" type="number" min="5" max="720" step="5" required>
+        </label>
+        <label>Fin
+          <input name="end" type="time" step="300" required>
+        </label>
+      </div>
+      <div class="chips" id="durChips">
+        <button type="button" data-d="15">15 min</button>
+        <button type="button" data-d="25">25 min</button>
+        <button type="button" data-d="30">30 min</button>
+        <button type="button" data-d="45">45 min</button>
+        <button type="button" data-d="60">1 h</button>
+        <button type="button" data-d="90">1 h 30</button>
+        <button type="button" data-d="120">2 h</button>
+      </div>
+      <label>Catégorie
+        <select name="category" id="catSelect"></select>
+      </label>
+      <label>Statut
+        <select name="status">
+          <option value="todo">À faire</option>
+          <option value="doing">En cours</option>
+          <option value="done">Terminée</option>
+          <option value="skipped">Passée</option>
+        </select>
+      </label>
+      <label>Notes / objectif
+        <textarea name="notes" rows="3" placeholder="Ce qui doit être fait à la fin de la box…"></textarea>
+      </label>
+      <p class="warn" id="overlapWarn" hidden></p>
+      <div class="dlg-btns">
+        <button type="button" id="deleteBox" class="danger">Supprimer</button>
+        <button type="button" id="freeSlot" class="ghost" title="Placer la box dans le prochain créneau libre">Créneau libre</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate>Annuler</button>
+        <button value="ok" class="primary">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Réglages -->
+  <dialog id="setDlg">
+    <form method="dialog" id="setForm">
+      <h2>Réglages</h2>
+      <div class="row">
+        <label>Début de journée <input name="dayStart" type="time" step="900" required></label>
+        <label>Fin de journée <input name="dayEnd" type="time" step="900" required></label>
+      </div>
+      <div class="row">
+        <label>Durée par défaut (min) <input name="defaultDuration" type="number" min="5" max="240" step="5" required></label>
+        <label>Pas de déplacement (min)
+          <select name="snap"><option>1</option><option>5</option><option>10</option><option>15</option></select>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" name="sound"> Signal sonore en fin de box</label>
+      <label class="check"><input type="checkbox" name="notify"> Notifications du navigateur</label>
+      <h3 class="sub">Catégories</h3>
+      <ul class="catedit" id="catEdit"></ul>
+      <button type="button" id="addCat" class="ghost">＋ Ajouter une catégorie</button>
+      <div class="dlg-btns">
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate>Annuler</button>
+        <button value="ok" class="primary">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Aide -->
+  <dialog id="helpDlg">
+    <form method="dialog">
+      <h2>Le time boxing en bref</h2>
+      <ol class="help">
+        <li><b>Planifiez</b> : découpez la journée en blocs (box) d'une durée fixe, chacun avec un objectif précis.</li>
+        <li><b>Démarrez</b> la box quand vous commencez : le minuteur décompte le temps alloué.</li>
+        <li><b>Arrêtez-vous</b> à la fin du temps : un signal vous prévient. Terminez, ajoutez 5 min si besoin, ou passez.</li>
+        <li><b>Faites le bilan</b> : temps prévu vs. temps réel, par catégorie et sur la semaine.</li>
+      </ol>
+      <h3 class="sub">Raccourcis clavier</h3>
+      <table class="keys">
+        <tr><td><kbd>N</kbd></td><td>Nouvelle box</td></tr>
+        <tr><td><kbd>Espace</kbd></td><td>Démarrer / mettre en pause la box courante</td></tr>
+        <tr><td><kbd>D</kbd></td><td>Terminer la box courante</td></tr>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Jour précédent / suivant</td></tr>
+        <tr><td><kbd>T</kbd></td><td>Revenir à aujourd'hui</td></tr>
+      </table>
+      <p class="muted">Vos données restent dans ce navigateur (stockage local). Utilisez l'export JSON pour les sauvegarder ou les transférer.</p>
+      <div class="dlg-btns"><span class="spacer"></span><button value="ok" class="primary">Compris</button></div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

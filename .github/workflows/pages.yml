@@ -32,7 +32,7 @@ jobs:
       - name: Préparer le site
         run: |
           mkdir _site
-          cp -r index.html css js vendor _site/
+          cp -r index.html css js vendor timebox _site/
           touch _site/.nojekyll
 
       - uses: actions/configure-pages@v5

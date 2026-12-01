@@ -1,0 +1,12 @@
+{
+  "name": "Time Box",
+  "short_name": "Time Box",
+  "description": "Planifiez votre journée en blocs de temps et suivez-les avec un minuteur.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6fb",
+  "theme_color": "#3b6ff5",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
