@@ -79,17 +79,18 @@ tests/               tests Node (node:test)
 
 ---
 
-# ⏱️ Time Box
+# 🔵 Timebox Mini
 
-Application web de **time boxing** dans le sous-dossier [`timebox/`](timebox/) : on découpe sa journée en blocs de temps (« box ») d'une durée fixe, puis on les exécute avec un minuteur.
+Application web dans [`timebox/`](timebox/) pour piloter l'enceinte Bluetooth **Divoom Timebox Mini** (écran 11×11 LED).
 
-- **Lancer** : `npm start` puis http://localhost:8080/timebox/ — publiée sur GitHub Pages à `https://<utilisateur>.github.io/<dépôt>/timebox/`.
-- **Planning de la journée** : cliquez sur une plage libre pour créer une box, glissez-la pour la déplacer, tirez son bord bas pour changer sa durée. Les box qui se chevauchent sont affichées côte à côte et signalées ⚠️. Une ligne rouge indique l'heure actuelle.
-- **Minuteur** : démarrer / pause / ＋5 min / terminer / passer. Signal sonore, vibration et notification du navigateur à la fin du temps alloué, rappel quand l'heure d'une box arrive. Le compte à rebours continue en négatif en cas de dépassement.
-- **Catégories** colorées (modifiables dans ⚙️ Réglages), notes / objectif par box, bouton « Créneau libre ».
-- **Bilan** : temps prévu vs. réalisé, taux de box terminées, répartition par catégorie, histogramme des 7 derniers jours.
-- **Outils** (menu ⋯) : copier la veille, décaler les box restantes de 15 min, vider le jour, export / import JSON. La plupart des actions peuvent être annulées.
-- **Raccourcis** : `N` nouvelle box, `Espace` démarrer / pause, `D` terminer, `←` `→` changer de jour, `T` aujourd'hui.
-- Les données restent dans le navigateur (`localStorage`), synchronisées entre onglets. Installable sur l'écran d'accueil (manifeste web).
+- **Lancer** : `npm start` puis http://localhost:8080/timebox/. Elle est aussi publiée sur GitHub Pages à `https://<utilisateur>.github.io/<dépôt>/timebox/`.
+- **Navigateur** : Chrome ou Edge **sur ordinateur**. La Timebox Mini utilise le Bluetooth « série » (SPP), accessible à une page web via l'API Web Serial.
+- **Avant de se connecter** : appairez l'enceinte dans les réglages Bluetooth du système et fermez l'application Divoom du téléphone (une seule connexion à la fois). Cliquez ensuite sur **Connecter**.
+- **Affichage** : horloge (12/24 h, couleur expérimentale), température, image, animation, égaliseur, chrono.
+- **Réglages** : luminosité, volume, mise à l'heure (automatique à la connexion).
+- **Dessin 11×11** : crayon, gomme, remplissage, pipette, annulation, import d'une photo (réduite à 11×11), modèles, dessins enregistrés, envoi en direct.
+- **Minuteur sur l'écran** : le temps restant s'affiche sur l'enceinte (minutes puis secondes, barre de progression vert → orange → rouge). À la fin, l'écran clignote en rouge, puis revient à l'horloge.
+- **Console avancée** : envoi d'une commande hexadécimale et journal des octets envoyés et reçus.
 
-La logique (horaires, chevauchements, créneaux libres, chronomètre, statistiques, import) est dans `timebox/js/core.js`, testée par `tests/timebox.test.mjs`.
+Le protocole n'est pas documenté par le fabricant : l'application suit le protocole établi par la communauté. Chaque trame a la forme `01 | longueur LE | charge utile | somme LE | 02`, et les octets 01, 02 et 03 sont échappés. Les commandes utilisées sont `45` (vue), `74` (luminosité), `08` (volume), `18` (date et heure) et `44 00 0A 0A 04` (image, 4 bits par canal).
+L'encodage est dans `timebox/js/core.js`, testé par `tests/timebox.test.mjs`.

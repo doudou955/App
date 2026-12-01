@@ -1,114 +1,85 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  toMin, fmtHM, fmtDuration, fmtClock, addDays, dateKey,
-  makeBox, findOverlaps, layoutColumns, nextFreeSlot,
-  elapsedSec, remainingSec, startBox, pauseBox, finishBox,
-  copyBoxes, shiftPending, dayStats, normalizeStore, emptyStore,
+  encodeFrame, decodeFrames, escape, unescape, checksum, cmd, encodeImage, quantize,
+  blank, floodFill, fromAscii, countdownFrame, drawNumber, parseHex, toHex, PIXELS,
 } from '../timebox/js/core.js';
 
-const box = (id, start, duration, extra = {}) => makeBox({ id, title: id, start, duration, ...extra });
-
-test('timebox : conversions heures / durées', () => {
-  assert.equal(toMin('09:30'), 570);
-  assert.equal(toMin('9h'), 540);
-  assert.equal(toMin('24:00'), 1440);
-  assert.ok(Number.isNaN(toMin('25:00')));
-  assert.ok(Number.isNaN(toMin('abc')));
-  assert.equal(fmtHM(570), '09:30');
-  assert.equal(fmtHM(1440), '00:00');
-  assert.equal(fmtDuration(45), '45 min');
-  assert.equal(fmtDuration(90), '1 h 30');
-  assert.equal(fmtDuration(120), '2 h');
-  assert.equal(fmtClock(245), '04:05');
-  assert.equal(fmtClock(3845), '1:04:05');
-  assert.equal(fmtClock(-65), '-01:05');
+test('timebox : trame de base (passage à l’horloge)', () => {
+  assert.equal(toHex(encodeFrame([0x45, 0x00])), '01 04 00 45 00 49 00 02');
 });
 
-test('timebox : dates', () => {
-  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
-  assert.equal(addDays('2026-03-01', -1), '2026-02-28');
-  assert.equal(dateKey(new Date(2026, 0, 5)), '2026-01-05');
+test('timebox : échappement des octets 01, 02, 03', () => {
+  assert.deepEqual(escape([0x01, 0x02, 0x03, 0x04]), [0x03, 0x04, 0x03, 0x05, 0x03, 0x06, 0x04]);
+  assert.deepEqual(unescape(escape([0, 1, 2, 3, 250])), [0, 1, 2, 3, 250]);
+  // luminosité 1 % : l'octet 01 de la charge utile est échappé.
+  assert.equal(toHex(encodeFrame([0x74, 0x01])), '01 04 00 74 03 04 79 00 02');
+  // Aucun 01 / 02 parasite entre les délimiteurs.
+  const f = encodeFrame(cmd.image(blank('#123456')));
+  assert.ok(f.slice(1, -1).every((b) => b !== 0x01 && b !== 0x02));
 });
 
-test('timebox : chevauchements et colonnes', () => {
-  const list = [box('a', 540, 60), box('b', 570, 60), box('c', 600, 30), box('d', 700, 30)];
-  assert.deepEqual([...findOverlaps(list)].sort(), ['a', 'b', 'c']);
-  const cols = layoutColumns(list);
-  assert.deepEqual(cols.get('a'), { col: 0, cols: 2 });
-  assert.deepEqual(cols.get('b'), { col: 1, cols: 2 });
-  assert.deepEqual(cols.get('c'), { col: 0, cols: 2 }); // a se termine à 600 : la colonne 0 est libre
-  assert.deepEqual(cols.get('d'), { col: 0, cols: 1 });
-  // Des box bout à bout ne se chevauchent pas.
-  assert.equal(findOverlaps([box('x', 540, 30), box('y', 570, 30)]).size, 0);
+test('timebox : décodage aller-retour et flux fragmenté', () => {
+  const a = [...encodeFrame([0x74, 0x50])], b = [...encodeFrame([0x00, 0x05, 0x48, 0x45, 0x4c, 0x4c, 0x4f])];
+  const r1 = decodeFrames([...a, ...b.slice(0, 4)]);
+  assert.equal(r1.frames.length, 1);
+  assert.deepEqual(r1.frames[0], { payload: [0x74, 0x50], ok: true });
+  const r2 = decodeFrames([...r1.rest, ...b.slice(4)]);
+  assert.deepEqual(r2.frames[0].payload, [0x00, 0x05, 0x48, 0x45, 0x4c, 0x4c, 0x4f]);
+  assert.equal(r2.rest.length, 0);
+  const bad = [...a]; bad[bad.length - 3] ^= 0xff;
+  assert.equal(decodeFrames(bad).frames[0].ok, false);
+  assert.equal(checksum([0xff, 0xff, 0xff]), 0x2fd);
 });
 
-test('timebox : prochain créneau libre', () => {
-  const list = [box('a', 540, 60), box('b', 630, 30), box('s', 600, 30, { status: 'skipped' })];
-  assert.equal(nextFreeSlot(list, 540, 30), 600);  // la box passée ne bloque pas
-  assert.equal(nextFreeSlot(list, 540, 45), 660);
-  assert.equal(nextFreeSlot(list, 500, 30), 500);
-  assert.equal(nextFreeSlot(list, 540, 30, 630), 600);
-  assert.equal(nextFreeSlot(list, 540, 90, 700), null);
-  assert.equal(nextFreeSlot(list, 540, 60, 1440, 'a'), 540); // on ignore la box en cours d'édition
+test('timebox : commandes', () => {
+  assert.deepEqual(cmd.brightness(150), [0x74, 100]);
+  assert.deepEqual(cmd.volume(-3), [0x08, 0]);
+  assert.deepEqual(cmd.view('temperature'), [0x45, 0x01]);
+  assert.deepEqual(cmd.clock(true, [255, 0, 16]), [0x45, 0x00, 1, 255, 0, 16]);
+  assert.deepEqual(cmd.datetime(new Date(2026, 11, 1, 18, 5, 9)), [0x18, 26, 20, 12, 1, 18, 5, 9, 0]);
 });
 
-test('timebox : chronomètre start / pause / fin', () => {
-  const list = [box('a', 540, 25), box('b', 600, 30)];
-  const t0 = 1_000_000;
-  startBox(list, 'a', t0);
-  assert.equal(list[0].status, 'doing');
-  assert.equal(elapsedSec(list[0], t0 + 60_000), 60);
-  assert.equal(remainingSec(list[0], t0 + 60_000), 25 * 60 - 60);
-  // Démarrer b met a en pause.
-  startBox(list, 'b', t0 + 120_000);
-  assert.equal(list[0].startedAt, null);
-  assert.equal(list[0].spent, 120);
-  assert.ok(list[1].startedAt);
-  pauseBox(list[1], t0 + 180_000);
-  assert.equal(list[1].spent, 60);
-  finishBox(list[0], t0);
-  assert.equal(list[0].status, 'done');
-  assert.ok(remainingSec(box('o', 0, 5, { spent: 400 })) < 0);
+test('timebox : encodage de l’image 11×11', () => {
+  const px = blank();
+  px[0] = '#f01020'; // R=15 G=1 B=2
+  px[1] = '#30ff00'; // R=3 G=15 B=0
+  const bytes = encodeImage(px);
+  assert.equal(bytes.length, 182);
+  assert.deepEqual(bytes.slice(0, 3), [0x1f, 0x32, 0x0f]);
+  assert.equal(cmd.image(px).length, 5 + 182);
+  assert.equal(encodeImage(blank('#ffffff'))[181], 0x0f); // dernier quartet de remplissage à 0
+  assert.equal(quantize('#ff8844'), '#ff8844');
+  assert.equal(quantize('#123456'), '#113355');
 });
 
-test('timebox : copie et décalage', () => {
-  const list = [box('a', 540, 30, { status: 'done', spent: 1800 }), box('b', 600, 30), box('c', 660, 30)];
-  const copy = copyBoxes(list);
-  assert.equal(copy.length, 3);
-  assert.ok(copy.every((b) => b.status === 'todo' && b.spent === 0 && !list.some((o) => o.id === b.id)));
-  shiftPending(list, 590, 15);
-  assert.deepEqual(list.map((b) => b.start), [540, 615, 675]);
+test('timebox : dessin (remplissage, texte)', () => {
+  const px = fromAscii(['...........', '.XXXXXXXXX.', '.X.......X.', '.XXXXXXXXX.'], { X: '#ffffff' });
+  const out = floodFill(px, 2 * 11 + 5, '#ff0000');
+  assert.equal(out.filter((c) => c === '#ff0000').length, 7);
+  assert.equal(out[0], '#000000');
+  const all = floodFill(blank(), 0, '#00ff00');
+  assert.equal(all.filter((c) => c === '#00ff00').length, PIXELS);
 });
 
-test('timebox : statistiques du jour', () => {
-  const list = [
-    box('a', 540, 30, { status: 'done', spent: 1800, category: 'focus' }),
-    box('b', 600, 60, { status: 'done', spent: 4500, category: 'focus' }),
-    box('c', 700, 30, { category: 'meet' }),
-    box('d', 800, 30, { status: 'skipped' }),
-  ];
-  const s = dayStats(list);
-  assert.equal(s.count, 3);
-  assert.equal(s.skipped, 1);
-  assert.equal(s.done, 2);
-  assert.equal(s.planned, 120);
-  assert.equal(s.spent, 105);
-  assert.equal(s.onTimeRate, 0.5);
-  assert.equal(s.byCategory.focus.planned, 90);
-  assert.equal(s.byCategory.meet.count, 1);
+test('timebox : image du minuteur', () => {
+  const lit = (px) => px.slice(0, 9 * 11).filter((c) => c !== '#000000').length;
+  const one = drawNumber(blank(), 1, '#fff');
+  const eight = drawNumber(blank(), 88, '#fff');
+  assert.ok(lit(one) > 0 && lit(eight) > lit(one));
+  const a = countdownFrame(25 * 60, 25 * 60);
+  assert.equal(a.unit, 'min');
+  assert.equal(a.pixels.slice(99).filter((c) => c === a.color).length, 22); // barre pleine
+  const b = countdownFrame(42, 25 * 60);
+  assert.equal(b.unit, 's');
+  assert.equal(b.color, '#ff2a2a');
+  assert.equal(countdownFrame(500, 1000).color, '#33dd55');
+  assert.equal(countdownFrame(200, 1000).color, '#ff9a1a');
 });
 
-test('timebox : import / normalisation', () => {
-  assert.throws(() => normalizeStore({}), /days/);
-  const s = normalizeStore({
-    days: { '2026-12-01': [{ title: 'X', start: 600, duration: 2 }], 'oups': [{}] },
-    settings: { dayStart: 480 },
-    categories: [{ id: 'k', name: 'K', color: 'rouge' }],
-  });
-  assert.deepEqual(Object.keys(s.days), ['2026-12-01']);
-  assert.equal(s.days['2026-12-01'][0].duration, 5);
-  assert.equal(s.settings.dayStart, 480);
-  assert.equal(s.settings.dayEnd, emptyStore().settings.dayEnd);
-  assert.equal(s.categories[0].color, '#7a8699');
+test('timebox : saisie hexadécimale', () => {
+  assert.deepEqual(parseHex('45 00'), [0x45, 0]);
+  assert.deepEqual(parseHex('0x74,0x32'), [0x74, 0x32]);
+  assert.throws(() => parseHex('4'), /invalide/);
+  assert.throws(() => parseHex('zz'), /invalide/);
 });

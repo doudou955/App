@@ -1,7 +1,7 @@
 {
-  "name": "Time Box",
-  "short_name": "Time Box",
-  "description": "Planifiez votre journée en blocs de temps et suivez-les avec un minuteur.",
+  "name": "Timebox Mini",
+  "short_name": "Timebox",
+  "description": "Piloter une enceinte Timebox Mini en Bluetooth : horloge, luminosité, dessins 11×11 et minuteur.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",
